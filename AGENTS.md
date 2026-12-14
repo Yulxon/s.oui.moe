@@ -1,7 +1,7 @@
 # 项目目标
 
 用 Ansible 管理按需创建、销毁的 Vultr Debian 13 双栈服务器，在同一域名上提供
-Hysteria2 和 SearXNG。重建时域名、认证密码、SNI 和端口保持稳定，mihomo 无需改配置。
+Hysteria2，普通 HTTPS 请求由 Hysteria 从 `s.oui.moe` 反代到 `https://b.oui.moe`。重建时域名、认证密码、SNI 和端口保持稳定，mihomo 无需改配置。
 
 ## 代码结构
 
@@ -13,9 +13,8 @@ Hysteria2 和 SearXNG。重建时域名、认证密码、SNI 和端口保持稳�
 - `scripts/check-dns`：分别诊断本机 A/AAAA，输出实际与预期地址；解析差异不阻止按 IP 部署。
 - `tasks/cloud-ipv6-network.yml`：Debian IPv6 地址、RA、持久配置及路由检查。
 - `tasks/cloud-down.yml`：删除本流程拥有的 DNS，再销毁实例并核验删除结果。
-- `site.yml`：部署入口；按 `common` → `searxng` → `hysteria` 的顺序运行角色。
+- `site.yml`：部署入口；按 `common` → `hysteria` 的顺序运行角色。
 - `roles/common`：基础软件、时区和 nftables。
-- `roles/searxng`：Docker Compose，服务只发布到 `127.0.0.1:8080`。
 - `roles/hysteria`：二进制、服务配置、systemd 和 Cloudflare DNS-01。
 - `tests`：运行实际 Ansible 任务与模板，使用离线适配器模拟云 API、服务管理和连接。
 
@@ -24,7 +23,7 @@ Hysteria2 和 SearXNG。重建时域名、认证密码、SNI 和端口保持稳�
 | 文件 / 变量 | 职责 |
 | --- | --- |
 | `group_vars/vultr/main.yml` | 域名、邮箱、时区、服务与端口配置 |
-| `group_vars/vultr/vault.yml` | 加密的 Hysteria 密码与 SearXNG 密钥；本机文件，禁止覆盖 |
+| `group_vars/vultr/vault.yml` | 加密的 Hysteria 密码；本机文件，禁止覆盖 |
 | `cloud.yml` | 区域、套餐、OS ID、SSH Key UUID、私钥路径、Zone ID 与所有权标记 |
 | `.envrc.local` | `VULTR_API_KEY`、`CLOUDFLARE_API_TOKEN`、可选的 `ANSIBLE_VAULT_PASSWORD` |
 | `inventory/hosts.yml` | 手动管理已有服务器时使用；生命周期通过动态 inventory 部署 |
@@ -78,5 +77,4 @@ git diff --check
 
 清理限于确认可再生的 Python 字节码、Ansible 本机缓存和本任务生成的临时文件。
 保留本机配置、加密 Vault、私钥、Nix 锁文件及开发环境。`.agents`、`.codex`、`.aws`
-可能是运行环境挂载，不要移动或清空。检查并保留用户已有的未提交改动，尤其是
-`roles/searxng/templates/settings.yml.j2`。不要擅自提交、重置或覆盖工作区。
+可能是运行环境挂载，不要移动或清空。检查并保留用户已有的未提交改动。不要擅自提交、重置或覆盖工作区。

@@ -1,5 +1,4 @@
 ---
-# Copy to vault.yml, fill in unique random values, then encrypt it:
+# Copy to vault.yml, fill in a unique random password, then encrypt it:
 # ansible-vault encrypt group_vars/vultr/vault.yml
 hysteria_auth_password: ""  # At least 16 characters; preserve across rebuilds.
-searxng_secret_key: ""  # At least 32 characters.

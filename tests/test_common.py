@@ -39,7 +39,7 @@ class ActionModule(ActionBase):
 
 
 class CommonRoleTests(unittest.TestCase):
-    def run_common(self, docker, ufw='', firewall_changed=True):
+    def run_common(self, docker, ufw='', firewall_changed=True, timezone='America/Los_Angeles'):
         with tempfile.TemporaryDirectory(prefix='common-role-test-') as tmp:
             path = Path(tmp)
             (path / 'plugins').mkdir()
@@ -57,7 +57,7 @@ class CommonRoleTests(unittest.TestCase):
             (path / 'play.json').write_text(json.dumps([{
                 'name': 'Test first deployment service ordering', 'hosts': 'localhost',
                 'connection': 'local', 'gather_facts': False,
-                'vars': {'common_base_packages': [], 'timezone': 'America/Los_Angeles',
+                'vars': {'common_base_packages': [], 'timezone': timezone,
                          'admin_ssh_port': 22, 'hysteria_listen_ports': '443,20000-50000'},
                 'tasks': [{'ansible.builtin.import_tasks': 'tasks.yml'}],
                 'handlers': [{'ansible.builtin.import_tasks': 'handlers.yml'}],
@@ -73,6 +73,10 @@ class CommonRoleTests(unittest.TestCase):
                                     cwd=path, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             return [json.loads(line) for line in events.read_text().splitlines()]
+
+    def test_empty_timezone_does_not_invoke_timedatectl(self):
+        calls = self.run_common(docker=False, timezone='')
+        self.assertFalse(any('timedatectl' in c.get('cmd', '') for c in calls))
 
     def test_fresh_host_does_not_restart_uninstalled_services(self):
         calls = self.run_common(docker=False)

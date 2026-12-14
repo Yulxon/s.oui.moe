@@ -28,6 +28,7 @@ class AcmeTests(unittest.TestCase):
             for file in (role / 'tasks/main.yml', role / 'handlers/main.yml'):
                 content = file.read_text().replace('ansible.builtin.systemd:', 'mock_service:')
                 content = content.replace('ansible.builtin.get_url:', 'mock_service:')
+                content = content.replace('ansible.builtin.wait_for:', 'mock_service:')
                 content = content.replace('/etc/hysteria', str(path / 'config'))
                 content = content.replace('/etc/systemd/system', str(path / 'systemd'))
                 content = content.replace('owner: root', f'owner: {os.getuid()}')
@@ -42,10 +43,13 @@ class AcmeTests(unittest.TestCase):
                 'public_domain': 'test.example.com', 'acme_email': 'test@example.com',
                 'hysteria_auth_password': PASSWORD, 'hysteria_arch': 'amd64',
                 'hysteria_download_base_url': 'https://example.invalid',
-                'searxng_bind_address': '127.0.0.1', 'searxng_port': 8080,
                 'expected_token': token,
             }
             assertions = [
+                'rendered.masquerade.type == "proxy"',
+                'rendered.masquerade.proxy.url == "https://b.oui.moe"',
+                'rendered.masquerade.proxy.rewriteHost',
+                'rendered.acme.domains == [public_domain]',
                 'rendered.acme.type == hysteria_acme_type',
                 'rendered.auth.password == hysteria_auth_password',
             ]
@@ -57,6 +61,7 @@ class AcmeTests(unittest.TestCase):
             play = [{
                 'name': 'Test real Hysteria configuration', 'hosts': 'localhost',
                 'connection': 'local', 'gather_facts': False, 'vars': variables,
+                'vars_files': [str(ROOT / 'group_vars/vultr/main.yml')],
                 'roles': ['hysteria'], 'tasks': [{
                     'name': 'Validate rendered YAML',
                     'ansible.builtin.assert': {'that': assertions},

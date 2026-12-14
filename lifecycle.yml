@@ -52,7 +52,7 @@
     - name: Flush deployment handlers
       ansible.builtin.meta: flush_handlers
 
-    - name: Wait for trusted HTTPS and SearXNG on the server over IPv4
+    - name: Wait for trusted HTTPS on the server over IPv4
       ansible.builtin.command:
         argv:
           - curl

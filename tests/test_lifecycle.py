@@ -135,7 +135,6 @@ class LifecycleTests(unittest.TestCase):
             }))
             (path / "group_vars/vultr/vault.yml").write_text(json.dumps({
                 "hysteria_auth_password": "test-only-password-123456",
-                "searxng_secret_key": "test-only-secret-" * 4,
             }))
             key = path / "test-key"
             key.touch()

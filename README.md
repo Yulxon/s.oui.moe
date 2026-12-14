@@ -1,14 +1,15 @@
-# Vultr 按需双栈代理：Hysteria2 + SearXNG
+# Vultr 按需双栈代理：Hysteria2
 
 用 `./server up` 创建或复用一台 Debian 13 Vultr 实例，配置 IPv4/IPv6、Cloudflare
-A/AAAA，再部署 Hysteria2 和 SearXNG。用 `./server down` 删除受管理 DNS 并销毁实例。
+A/AAAA，再部署 Hysteria2。用 `./server down` 删除受管理 DNS 并销毁实例。
 域名、密码、SNI 和端口保持一致，mihomo 无需修改配置；IP 改变后需等待 DNS 缓存过期并重新连接。
 
 ## 服务结构
 
 - Hysteria2：UDP `443,20000-50000`，支持端口跳跃和双栈；客户端保持证书校验开启。
-- Web：同一域名的 TCP 80/443，由 Hysteria masquerade 反代到 SearXNG。
-- SearXNG：Docker Compose，仅发布到 `127.0.0.1:8080`。
+- `s.oui.moe` 的 A/AAAA 指向 Vultr。Hysteria 将 HTTP 转到 HTTPS，再将普通网页请求
+  反代到 `https://b.oui.moe`，并把 Host 改为 `b.oui.moe`。项目不管理上游的 DNS。
+  上游不可用或返回 HTTP 4xx/5xx 时，部署后的 HTTPS 检查会失败。
 - 证书：默认 Cloudflare DNS-01 自动签发和续期，不依赖 HTTP 入站验证。
 - 防火墙：nftables 限制入站端口，并保留 Docker、Hysteria 自行维护的规则。
   镜像若预装 UFW，会先应用项目规则再停用 UFW，避免它只放行 SSH 而阻断服务。
@@ -29,9 +30,9 @@ chmod 600 cloud.yml .envrc.local group_vars/vultr/vault.yml
 
 | 配置 | 内容 |
 | --- | --- |
-| `group_vars/vultr/main.yml` | 固定域名、ACME 邮箱、时区、服务镜像和端口 |
+| `group_vars/vultr/main.yml` | 固定域名、ACME 邮箱、可选时区、反代地址和端口 |
 | `cloud.yml` | Vultr 区域、套餐、Debian 13 x64 OS ID、SSH Key UUID、对应私钥路径、Cloudflare Zone ID |
-| `group_vars/vultr/vault.yml` | Hysteria 密码（至少 16 字符）和 SearXNG 密钥（至少 32 字符） |
+| `group_vars/vultr/vault.yml` | Hysteria 密码（至少 16 字符） |
 | `.envrc.local` | `VULTR_API_KEY`、`CLOUDFLARE_API_TOKEN`，以及可选的 `ANSIBLE_VAULT_PASSWORD` |
 
 生成随机值可用 `python3 -c 'import secrets; print(secrets.token_urlsafe(48))'`。
@@ -95,7 +96,7 @@ DNS A/AAAA 强制灰云、TTL 60 秒。部署失败后保留实例，修复配�
 ## 证书与运行检查
 
 Cloudflare Token 会写入服务器的 `/etc/hysteria/config.yaml`（仅 root 可读），供续期使用。
-Hysteria 和 SearXNG 的密钥配置任务禁止日志与 diff。可在加密 Vault 中设置
+Hysteria 的密钥配置任务禁止日志与 diff。可在加密 Vault 中设置
 `hysteria_cloudflare_api_token` 覆盖环境变量；显式设置 `hysteria_acme_type: http` 才启用
 HTTP-01，此时公网 TCP/80 必须能完成验证。
 
@@ -104,9 +105,8 @@ ACME HTTP 429 应先修复验证问题，再等待日志给出的 retry-after；
 仍重新申请证书，频繁重建需要另行实现加密保存和恢复证书。
 
 ```bash
-ssh root@你的域名 'systemctl status docker hysteria-server --no-pager'
+ssh root@你的域名 'systemctl status hysteria-server --no-pager'
 ssh root@你的域名 'journalctl -u hysteria-server -n 80 --no-pager'
-ssh root@你的域名 'docker compose -f /opt/searxng/compose.yml logs --tail=80'
 ```
 
 生命周期 SSH 使用 `HostKeyAlias=vultr-实例UUID` 和首次信任的 `accept-new`，避免 IP 复用
@@ -132,7 +132,7 @@ ansible-playbook site.yml --ask-vault-pass
 
 ## 开发与维护
 
-`site.yml` 按 `common` → `searxng` → `hysteria` 部署；`lifecycle.yml` 通过动态 inventory
+`site.yml` 按 `common` → `hysteria` 部署；`lifecycle.yml` 通过动态 inventory
 调用它。详细维护约定见 [AGENTS.md](AGENTS.md)。仅用 Ansible 内置模块，无需额外 collections。
 
 ```bash
@@ -141,22 +141,11 @@ ansible-lint site.yml lifecycle.yml roles/ tasks/
 ansible-playbook -i localhost, lifecycle.yml --syntax-check -e @cloud.yml.example
 ```
 
-测试使用离线模拟 API 和临时目录，不操作真实云资源。镜像与二进制默认跟随 latest；
-需要可重复版本时设置 `searxng_image`、固定版本的 `hysteria_download_base_url` 和
+测试使用离线模拟 API 和临时目录，不操作真实云资源。Hysteria 二进制默认跟随 latest；
+需要可重复版本时设置固定版本的 `hysteria_download_base_url` 和
 `hysteria_download_checksum`。不要提交实际 inventory、Vault、API Token、密码或私钥。
 
-## IPv4 出站
+## 可选时区
 
-此主机可选启用 Cloudflare WARP，为没有原生 IPv4 默认路由的环境补充 IPv4 出站；原生
-IPv6 和入站连接保持独立。设置 `warp_enabled: true` 后，角色会在 Hysteria 部署前安装并
-配置 WARP。WARP 使用共享出口地址，不提供公网 IPv4 入站；注册信息保留在服务器本机。
-首次注册会接受 Cloudflare 客户端服务条款。
-
-```bash
-ssh -F /dev/null root@你的域名 'warp-cli --accept-tos status'
-ssh -F /dev/null root@你的域名 'curl -4 -fsS https://www.cloudflare.com/cdn-cgi/trace'
-ssh -F /dev/null root@你的域名 'curl -6 -fsS https://www.cloudflare.com/cdn-cgi/trace'
-```
-
-检查 IPv4 输出 `warp=on`、IPv6 输出 `warp=off`。禁用变量不会卸载已安装的服务；回退时需在
-服务器运行 `warp-cli --accept-tos disconnect` 并停止 `warp-svc`。
+默认不配置服务器时区，保留系统现有设置；如需设置，在 `group_vars/vultr/main.yml` 中填写
+`timezone`（例如 `Asia/Shanghai`）。

@@ -26,11 +26,14 @@
   register: common_current_timezone
   check_mode: false
   changed_when: false
+  when: timezone | default('') | length > 0
 
 - name: Set system timezone
   ansible.builtin.command: "timedatectl set-timezone {{ timezone }}"
   changed_when: common_current_timezone.stdout != timezone
-  when: common_current_timezone.stdout != timezone
+  when:
+    - timezone | default('') | length > 0
+    - common_current_timezone.stdout != timezone
 
 - name: Allow only required inbound firewall traffic
   ansible.builtin.copy:
@@ -115,24 +118,3 @@
     name: nftables
     enabled: true
     state: started
-
-- name: Inspect UFW executable
-  ansible.builtin.stat:
-    path: /usr/sbin/ufw
-  register: common_ufw_binary
-
-- name: Allow required Hysteria ports through existing UFW
-  ansible.builtin.command:
-    argv:
-      - /usr/sbin/ufw
-      - allow
-      - "{{ item }}"
-  loop:
-    - "{{ admin_ssh_port }}/tcp"
-    - 80/tcp
-    - 443/tcp
-    - 443/udp
-    - "{{ hysteria_listen_ports.split(',')[1] | replace('-', ':') }}/udp"
-  register: common_ufw_rule
-  changed_when: "'Rule added' in common_ufw_rule.stdout or 'Rules updated' in common_ufw_rule.stdout"
-  when: common_ufw_binary.stat.exists and not ansible_check_mode
